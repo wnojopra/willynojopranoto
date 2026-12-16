@@ -121,6 +121,23 @@ const GAMES: GameItem[] = [
       },
     ],
   },
+  {
+    id: 'willynpixels',
+    index: '06',
+    title: 'willyn-pixels',
+    badge: 'WIP',
+    description:
+      'A WebGL2 incremental pixel-erosion game inspired by 10 Million Pixels. Launch thousands of bouncing balls through a 10,000,000-pixel world. Still a work in progress.',
+    image: {
+      src: '/images/willynpixels.svg',
+      alt: 'willyn-pixels preview showing concentric pixel strata, carved caverns, colored bouncing balls, and a hidden golden pixel',
+      width: 1024,
+      height: 567,
+    },
+    actions: [
+      { id: 'home-willynpixels-play', label: 'Play willyn-pixels', href: '/willyn-pixels', primary: true },
+    ],
+  },
 ];
 
 interface ProjectItem {

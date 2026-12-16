@@ -79,6 +79,7 @@ def test_homepage_and_robots_txt_are_indexable_while_games_and_admin_are_noindex
         "/avalon/play",
         "/wavelength",
         "/wavelength/play",
+        "/willyn-pixels",
         "/api/health",
         "/api/session",
     ]

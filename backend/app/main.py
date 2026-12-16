@@ -105,6 +105,7 @@ async def robots_txt() -> Response:
 @app.api_route("/avalon/play", methods=["GET", "HEAD"])
 @app.api_route("/wavelength", methods=["GET", "HEAD"])
 @app.api_route("/wavelength/play", methods=["GET", "HEAD"])
+@app.api_route("/willyn-pixels", methods=["GET", "HEAD"])
 async def spa_routes(request: Request) -> Response:
     if _index.is_file():
         response: Response = FileResponse(_index, headers={"Cache-Control": "no-store"})

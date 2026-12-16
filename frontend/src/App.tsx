@@ -26,6 +26,11 @@ const AvalonPlay = lazy(() => import('./avalon/AvalonPlay').then((m) => ({ defau
 const WavelengthTv = lazy(() => import('./wavelength/WavelengthTv').then((m) => ({ default: m.WavelengthTv })));
 const WavelengthPlay = lazy(() => import('./wavelength/WavelengthPlay').then((m) => ({ default: m.WavelengthPlay })));
 
+// willyn-pixels (WIP): loaded as its own chunk only on /willyn-pixels.
+const WillynPixelsApp = lazy(() =>
+  import('./willynpixels/WillynPixelsApp').then((m) => ({ default: m.WillynPixelsApp })),
+);
+
 export function App() {
   const path = location.pathname.replace(/\/+$/, '');
 
@@ -59,5 +64,6 @@ export function App() {
   if (path === '/avalon/play') return <Suspense fallback={null}><AvalonPlay /></Suspense>;
   if (path === '/wavelength') return <Suspense fallback={null}><WavelengthTv /></Suspense>;
   if (path === '/wavelength/play') return <Suspense fallback={null}><WavelengthPlay /></Suspense>;
+  if (path === '/willyn-pixels') return <Suspense fallback={null}><WillynPixelsApp /></Suspense>;
   return <HomePage />;
 }

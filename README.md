@@ -20,6 +20,7 @@ Personal site and multiplayer party-game arcade for **Willy Nojopranoto**, hoste
 | `/avalon/play` | **🛡️ Avalon** — Phone controller & join screen |
 | `/wavelength` | **🌊 Wavelength** — TV host screen |
 | `/wavelength/play` | **🌊 Wavelength** — Phone controller & join screen |
+| `/willyn-pixels` | **🟡 willyn-pixels** *(WIP)* — Client-side WebGL2 10M-pixel incremental prototype |
 
 All non-`/` routes send `X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex` (paired with `robots.txt` and `rel="nofollow"` on game buttons) so Google, Bing, and AI/bulk scrapers do not index game lobbies.
 

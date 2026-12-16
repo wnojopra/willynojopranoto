@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 567" width="1024" height="567" role="img" aria-label="willyn-pixels gameplay preview">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="50%" r="72%">
+      <stop offset="0%" stop-color="#141a2b"/>
+      <stop offset="42%" stop-color="#1a2634"/>
+      <stop offset="72%" stop-color="#221b31"/>
+      <stop offset="100%" stop-color="#090b12"/>
+    </radialGradient>
+    <radialGradient id="goldGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffe270" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#ffce40" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffce40" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="purpleGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#d880ff" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#c45cff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="pixelGrid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <rect width="15" height="15" fill="none" stroke="#ffffff" stroke-opacity="0.045" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Outer dark frame -->
+  <rect width="1024" height="567" fill="url(#bgGrad)"/>
+
+  <!-- Concentric stratified mineral rings -->
+  <g opacity="0.9">
+    <rect x="64" y="32" width="896" height="503" rx="14" fill="#2e2a4a"/>
+    <rect x="112" y="64" width="800" height="439" rx="12" fill="#403862"/>
+    <rect x="176" y="96" width="672" height="375" rx="10" fill="#5c3e56"/>
+    <rect x="240" y="128" width="544" height="311" rx="8" fill="#6c4842"/>
+    <rect x="304" y="160" width="416" height="247" rx="8" fill="#62563e"/>
+    <rect x="368" y="192" width="288" height="183" rx="8" fill="#425644"/>
+    <rect x="416" y="216" width="192" height="135" rx="8" fill="#305254"/>
+    <rect x="448" y="232" width="128" height="103" rx="6" fill="#364a5c"/>
+  </g>
+
+  <!-- Subtle pixel grid overlay -->
+  <rect x="64" y="32" width="896" height="503" fill="url(#pixelGrid)"/>
+
+  <!-- Eroded dark cavern & carved directional shafts -->
+  <g fill="#0a0c12">
+    <circle cx="512" cy="283" r="68"/>
+    <circle cx="448" cy="260" r="38"/>
+    <circle cx="576" cy="296" r="42"/>
+    <circle cx="536" cy="228" r="30"/>
+    <circle cx="476" cy="340" r="34"/>
+    <!-- Directional blue shafts -->
+    <rect x="210" y="274" width="302" height="18" rx="4"/>
+    <rect x="512" y="124" width="18" height="160" rx="4"/>
+    <rect x="576" y="288" width="248" height="16" rx="4"/>
+    <!-- Smash blast craters -->
+    <circle cx="348" cy="283" r="32"/>
+    <circle cx="710" cy="296" r="28"/>
+    <circle cx="521" cy="150" r="24"/>
+  </g>
+
+  <!-- Poisoned emerald eroding edge pixels -->
+  <g fill="#4ade80" opacity="0.9">
+    <rect x="592" y="248" width="12" height="12"/>
+    <rect x="604" y="260" width="12" height="12"/>
+    <rect x="616" y="272" width="12" height="12"/>
+    <rect x="604" y="324" width="12" height="12"/>
+    <rect x="592" y="336" width="12" height="12"/>
+    <rect x="616" y="312" width="12" height="12"/>
+  </g>
+
+  <!-- Purple Upgrade Pixel clusters -->
+  <g>
+    <circle cx="404" cy="212" r="26" fill="url(#purpleGlow)"/>
+    <rect x="394" y="202" width="10" height="10" fill="#c45cff"/>
+    <rect x="404" y="202" width="10" height="10" fill="#d880ff"/>
+    <rect x="394" y="212" width="10" height="10" fill="#b44ae8"/>
+    <rect x="404" y="212" width="10" height="10" fill="#c45cff"/>
+
+    <circle cx="668" cy="368" r="24" fill="url(#purpleGlow)"/>
+    <rect x="660" y="360" width="9" height="9" fill="#c45cff"/>
+    <rect x="669" y="360" width="9" height="9" fill="#d880ff"/>
+    <rect x="660" y="369" width="9" height="9" fill="#c45cff"/>
+  </g>
+
+  <!-- Buried solid white geometric landmark -->
+  <g stroke="#dee4ee" stroke-width="10" fill="none" opacity="0.92">
+    <polygon points="274,174 306,206 274,238 242,206"/>
+  </g>
+
+  <!-- The one Golden Pixel glinting in the outer ring -->
+  <g>
+    <circle cx="842" cy="148" r="46" fill="url(#goldGlow)"/>
+    <rect x="836" y="142" width="12" height="12" fill="#ffce40"/>
+    <rect x="839" y="145" width="6" height="6" fill="#fff7cc"/>
+  </g>
+
+  <!-- Active bouncing balls & motion trails -->
+  <g stroke-linecap="round" opacity="0.55">
+    <line x1="472" y1="264" x2="518" y2="294" stroke="#f8fafc" stroke-width="3"/>
+    <line x1="398" y1="283" x2="342" y2="283" stroke="#38bdf8" stroke-width="3.5"/>
+    <line x1="654" y1="296" x2="714" y2="296" stroke="#38bdf8" stroke-width="3.5"/>
+    <line x1="521" y1="208" x2="521" y2="148" stroke="#38bdf8" stroke-width="3.5"/>
+    <line x1="556" y1="312" x2="594" y2="264" stroke="#4ade80" stroke-width="3"/>
+    <line x1="490" y1="322" x2="462" y2="346" stroke="#fb5660" stroke-width="3.5"/>
+  </g>
+  <g>
+    <circle cx="518" cy="294" r="7" fill="#f8fafc"/>
+    <circle cx="486" cy="252" r="6" fill="#f8fafc"/>
+    <circle cx="544" cy="272" r="6" fill="#f8fafc"/>
+    <circle cx="342" cy="283" r="7" fill="#38bdf8"/>
+    <circle cx="714" cy="296" r="7" fill="#38bdf8"/>
+    <circle cx="521" cy="148" r="7" fill="#38bdf8"/>
+    <circle cx="462" cy="346" r="9.5" fill="#fb5660"/>
+    <circle cx="594" cy="264" r="7.5" fill="#4ade80"/>
+    <circle cx="572" cy="316" r="6.5" fill="#4ade80"/>
+  </g>
+
+  <!-- HUD preview badge -->
+  <g transform="translate(88, 52)">
+    <rect width="234" height="58" rx="10" fill="#0c101a" fill-opacity="0.88" stroke="#94a3b8" stroke-opacity="0.28"/>
+    <text x="16" y="27" fill="#ffffff" font-family="ui-sans-serif, system-ui, sans-serif" font-size="20" font-weight="800">10,000,000</text>
+    <text x="16" y="45" fill="#94a3b8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" letter-spacing="1">PIXELS TO ERODE · WEBGL2</text>
+  </g>
+</svg>
