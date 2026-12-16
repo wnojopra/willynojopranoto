@@ -32,7 +32,7 @@ A browser-based "Breakout incremental" pixel-mining game built as a standalone c
 |---|---|
 | **Left-click / Drag / Hold** | Spawn & stream selected ball from cursor (frontier-snapped in cleared space) |
 | **Scroll wheel / Pinch** | Smooth zoom toward cursor (`~0.2×` full world overview to `16×` individual pixels) |
-| **Right-click drag / Middle-click drag / `WASD` / Arrows** | Pan camera |
+| **Right-click drag / Middle-click drag / `Space`-drag / `WASD` / Arrows** | Pan camera |
 | **`R` / Recall tool** *(when unlocked)* | Pick up & reset active/stray balls for re-launching at the frontier |
 | **`1`–`9` / Hotbar** | Switch active ball type |
 | **`M`** | Toggle procedural Web Audio mute |
@@ -42,7 +42,7 @@ A browser-based "Breakout incremental" pixel-mining game built as a standalone c
 ## Pixel Types & World Layout
 
 - **Backing Grid:** `3200 × 3200` (`50 × 50 = 2,500` chunks of `64 × 64` pixels).
-- **Exact 10M Mineable Count:** Inside the `3200 × 3200` grid, an unbreakable border frames a centered `3164 × 3164` playable square (`10,010,896` pixels) minus a central spawn cavern of `10,896` cleared pixels = **exact `10,000,000` mineable pixels**.
+- **Exact 10M Mineable Count:** Inside the `3200 × 3200` grid, an unbreakable border frames a centered `3164 × 3164` playable square (`10,010,896` pixels) minus buried unbreakable `SOLID_WHITE` landmarks and the remaining central spawn cavern pixels = **exact `10,000,000` mineable pixels**.
 - **Deterministic Seeded Worldgen:**
   - **Concentric Strata + Noise:** Terrain HP and calm, low-saturation palettes scale outward radially from the center, modulated by multi-octave value/simplex noise to form veins, soft pockets, and dense bands. Static per-pixel shade variation is computed deterministically in the fragment shader from `(x, y)` (zero extra RAM or save bytes).
   - **Purple Upgrade Pixels:** Distributed in small clusters across radial bands so progression paces smoothly from early to late game.
@@ -80,15 +80,15 @@ Runs 100% client-side in **React 19 + TypeScript + Vite 8 + Raw WebGL2** (zero n
 
 | Structure | Backing TypedArrays | Size |
 |---|---|---|
-| **World State (CPU)** | `pixelType: Uint8Array` (10.24M), `pixelHp: Uint16Array` (10.24M), `pixelFlags: Uint8Array` (10.24M: `POISONED`, `DISCOVERED`, `DAMAGED` bits — no static shade stored) | ~41 MB RAM |
+| **World State (CPU)** | `pixelType: Uint8Array` (10.24M), `pixelHp: Uint16Array` (10.24M), `pixelFlags: Uint8Array` (10.24M: low 4 bits = `POISONED`, `EXPOSED`, `DAMAGED`; high 4 bits = bounded poison generation/TTL `1..15`) | ~41 MB RAM |
 | **GPU Mirror Buffer (CPU)** | Interleaved `RG8` mirror (`Uint8Array`, 2 bytes/px: `R = pixelType`, `G = packed(hpTier_4bit, flags_4bit)`) updated in O(1) when a pixel mutates | ~20.5 MB RAM |
 | **World Texture (GPU)** | Single `3200 × 3200` `RG8` WebGL2 texture (`NEAREST` up close). Colors, static `(x, y)` grain, animated poison pulse, and Silver/Golden shimmer are computed in the fragment shader | ~20.5 MB VRAM |
-| **Coarse Overview (CPU + GPU)** | `400 × 400` (`1/8` scale) `RGBA8` texture (`LINEAR`) backed by `blockSolidCount: Uint8Array(160_000)` updated in **O(1)** per broken pixel (zero chunk rescanning) | ~0.8 MB VRAM |
-| **Dirty Chunk Tracker** | `2,500` chunks (`64 × 64` each) storing per-chunk tight dirty bounding rects (`minX, minY, maxX, maxY`). Uploaded directly from the `RG8` mirror via WebGL2 `UNPACK_ROW_LENGTH` / `UNPACK_SKIP_*` (zero scratch-copy loop) with a round-robin per-frame upload budget (`<= 2 MB/frame`) | ~25 KB |
+| **Coarse Overview (CPU + GPU)** | `400 × 400` (`1/8` scale) `RGBA8` texture (`LINEAR`) backed by `blockSolidCount` + `blockSumR/G/B` updated in **O(1)** per broken pixel (zero chunk rescanning) | ~0.8 MB VRAM |
+| **Dirty Chunk Tracker** | `2,500` chunks (`64 × 64` each) storing per-chunk tight dirty bounding rects (`minX, minY, maxX, maxY`). Uploaded directly from the `RG8` mirror via `UNPACK_ALIGNMENT = 2` + `UNPACK_ROW_LENGTH` (`<= 2 MB/frame`), automatically coalescing into a single contiguous row-band `texSubImage2D` call when `> 256` chunks mutate in one frame | ~25 KB |
 | **Special-Pixel Glints** | Compact coordinate list of exposed/discovered Purple, Silver, and Golden pixels rendered as minimum-size emissive glints so they never vanish at `0.2×` zoom | < 16 KB |
 | **Ball Pool (SoA)** | Pre-allocated `MAX_BALLS = 25_000`: `x, y, vx, vy, radius, timer: Float32Array`; `baseType, mergeA, mergeB: Uint8Array`; `bouncesLeft: Int32Array`; O(1) swap-with-last removal | ~1.2 MB |
 | **Particle Pool (Ring Buffer)** | Pre-allocated `MAX_PARTICLES = 16_384` SoA; overwrites oldest when full; spawn rate & size scale down at low zoom to prevent visual clutter | ~0.6 MB |
-| **Poison Frontier** | Double-buffered `Int32Array` ring queues (`MAX_POISON_ACTIVE = 262_144`) with strict `POISONED`-bit deduplication at enqueue time and a fixed per-frame processing budget | ~2 MB |
+| **Poison Frontier** | Single circular `Int32Array` ring queue (`MAX_POISON_ACTIVE = 262_144`) with strict `POISONED`-bit deduplication, bounded generation decay, fixed per-frame processing budget, and post-load reconstruction from `pixelFlags` | ~1 MB |
 
 ### Simulation, Visuals, Audio & Resilience
 

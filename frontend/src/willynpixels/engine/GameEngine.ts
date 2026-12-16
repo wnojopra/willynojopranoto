@@ -42,6 +42,7 @@ export class GameEngine {
   private pointerScreenX = 0;
   private pointerScreenY = 0;
   private pointerDownLeft = false;
+  private leftDownAnchorValid = false;
   private leftDownScreenX = 0;
   private leftDownScreenY = 0;
   private draggingAim = false;
@@ -109,10 +110,12 @@ export class GameEngine {
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.handleInputReset);
 
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
     window.addEventListener('pointermove', this.handlePointerMove);
     window.addEventListener('pointerup', this.handlePointerUp);
+    window.addEventListener('pointercancel', this.handleInputReset);
     this.canvas.addEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.addEventListener('wheel', this.handleWheel, { passive: false });
     this.canvas.addEventListener('contextmenu', this.handleContextMenu);
@@ -122,14 +125,24 @@ export class GameEngine {
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.handleInputReset);
 
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     window.removeEventListener('pointermove', this.handlePointerMove);
     window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('pointercancel', this.handleInputReset);
     this.canvas.removeEventListener('pointerleave', this.handlePointerLeave);
     this.canvas.removeEventListener('wheel', this.handleWheel);
     this.canvas.removeEventListener('contextmenu', this.handleContextMenu);
   }
+
+  private readonly handleInputReset = () => {
+    this.keysDown.clear();
+    this.pointerDownLeft = false;
+    this.leftDownAnchorValid = false;
+    this.draggingAim = false;
+    this.panning = false;
+  };
 
   private readonly handleResize = () => {
     const rect = this.canvas.getBoundingClientRect();
@@ -171,7 +184,7 @@ export class GameEngine {
     this.pointerScreenX = sx;
     this.pointerScreenY = sy;
 
-    if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) {
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && (e.shiftKey || this.keysDown.has(' ')))) {
       this.panning = true;
       this.panLastX = sx;
       this.panLastY = sy;
@@ -185,6 +198,7 @@ export class GameEngine {
       this.leftDownScreenY = sy;
       this.draggingAim = false;
       this.updateReticleFromScreen(sx, sy);
+      this.leftDownAnchorValid = this.reticle.valid;
       // Immediate first shot on click for crisp feel
       this.tryFireFromReticle(0.08);
       this.fireCooldown = 0.085;
@@ -211,6 +225,15 @@ export class GameEngine {
     this.pointerInside = inside;
 
     if (this.pointerDownLeft) {
+      if (!this.leftDownAnchorValid) {
+        // Initial click landed deep in rock: let cursor slide into valid open space before locking aim origin
+        this.leftDownScreenX = sx;
+        this.leftDownScreenY = sy;
+        this.updateReticleFromScreen(sx, sy);
+        this.leftDownAnchorValid = this.reticle.valid;
+        return;
+      }
+
       const ddx = sx - this.leftDownScreenX;
       const ddy = sy - this.leftDownScreenY;
       if (ddx * ddx + ddy * ddy > 64) {
@@ -232,6 +255,7 @@ export class GameEngine {
   private readonly handlePointerUp = (e: PointerEvent) => {
     if (e.button === 0) {
       this.pointerDownLeft = false;
+      this.leftDownAnchorValid = false;
       this.draggingAim = false;
     }
     if (e.button === 1 || e.button === 2 || e.button === 0) {
@@ -392,7 +416,7 @@ export class GameEngine {
         for (let dx = -34; dx <= 34; dx++) {
           const d2 = dx * dx + dy * dy;
           if (d2 >= 24 * 24 && d2 <= 34 * 34) {
-            if (this.sim.enqueuePoison(this.grid, a.x + dx, a.y + dy)) {
+            if (this.sim.enqueuePoison(this.grid, a.x + dx, a.y + dy, 10)) {
               ignited++;
             }
           }
@@ -464,9 +488,10 @@ export class GameEngine {
     try {
       const res = await loadWorld(this.grid, 'main');
       this.sim.clear();
+      const restoredPoison = res.loaded ? this.sim.rebuildPoisonFromGrid(this.grid) : 0;
       this.expandedAnchors = null;
       this.statusMessage = res.loaded
-        ? `Loaded saved world in ${res.loadMs.toFixed(0)}ms.`
+        ? `Loaded saved world in ${res.loadMs.toFixed(0)}ms${restoredPoison > 0 ? ` (${restoredPoison.toLocaleString()} poisoned px resumed)` : ''}.`
         : 'No saved world found in IndexedDB yet.';
     } catch (err) {
       this.statusMessage = `Load failed: ${err instanceof Error ? err.message : String(err)}`;
@@ -582,6 +607,9 @@ export class GameEngine {
       totalSmash += ev.smashHits;
       this.accumulator -= FIXED_DT;
       steps++;
+    }
+    if (steps === 3 && this.accumulator > FIXED_DT) {
+      this.accumulator = 0;
     }
     const simMs = performance.now() - tSim0;
     this.simMsSmoothed = this.simMsSmoothed * 0.85 + simMs * 0.15;

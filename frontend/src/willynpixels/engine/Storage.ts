@@ -216,8 +216,7 @@ export async function loadWorld(grid: WorldGrid, slot = 'main'): Promise<{ loadM
   }
 
   const savedType = raw.subarray(0, WORLD_PIXELS);
-  const savedDamageBytes = raw.slice(WORLD_PIXELS, WORLD_PIXELS * 3);
-  const savedDamage = new Uint16Array(savedDamageBytes.buffer);
+  const savedDamage = new Uint16Array(raw.buffer, raw.byteOffset + WORLD_PIXELS, WORLD_PIXELS);
   const savedFlags = raw.subarray(WORLD_PIXELS * 3, WORLD_PIXELS * 4);
 
   grid.restoreFromSnapshot(savedType, savedDamage, savedFlags);

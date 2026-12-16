@@ -10,6 +10,7 @@ import {
 import { WorldGrid } from './WorldGrid';
 
 const MAX_UPLOAD_BYTES_PER_FRAME = 2 * 1024 * 1024; // 2 MB round-robin cap (Hole A)
+const COALESCE_CHUNK_THRESHOLD = 256; // Above 256 dirty chunks, coalesce into 1 contiguous row-band upload
 
 export interface RenderTelemetry {
   uploadMs: number;
@@ -488,6 +489,12 @@ export class Renderer {
     return true;
   }
 
+  private readonly uploadStats = {
+    chunksUploaded: 0,
+    uploadBytes: 0,
+    pendingChunks: 0,
+  };
+
   private uploadWorldUpdates(grid: WorldGrid): { chunksUploaded: number; uploadBytes: number; pendingChunks: number } {
     const gl = this.gl;
     let chunksUploaded = 0;
@@ -507,6 +514,52 @@ export class Renderer {
       grid.dirtyReadCursor = 0;
       chunksUploaded = CHUNKS_PER_SIDE * CHUNKS_PER_SIDE;
       uploadBytes += WORLD_SIZE * WORLD_SIZE * 2;
+    } else if (grid.dirtyCount > COALESCE_CHUNK_THRESHOLD) {
+      // Map-wide churn fast-path: coalesce hundreds/thousands of individual texSubImage2D calls
+      // into 1 contiguous horizontal row-band upload straight out of gpuMirror.
+      const total = grid.dirtyCount;
+      let minGlobalY = WORLD_SIZE;
+      let maxGlobalY = -1;
+
+      for (let idx = 0; idx < total; idx++) {
+        const cIdx = grid.dirtyList[idx];
+        if (grid.dirtyFlags[cIdx] === 0) continue;
+        const cyBase = ((cIdx / CHUNKS_PER_SIDE) | 0) << 6;
+        const y0 = cyBase + grid.dirtyMinY[cIdx];
+        const y1 = cyBase + grid.dirtyMaxY[cIdx];
+        if (y0 < minGlobalY) minGlobalY = y0;
+        if (y1 > maxGlobalY) maxGlobalY = y1;
+        grid.dirtyFlags[cIdx] = 0;
+        chunksUploaded++;
+      }
+
+      if (maxGlobalY >= minGlobalY) {
+        const bandRows = maxGlobalY - minGlobalY + 1;
+        const bandSlice = grid.gpuMirror.subarray(
+          minGlobalY * WORLD_SIZE * 2,
+          (maxGlobalY + 1) * WORLD_SIZE * 2,
+        );
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2);
+        gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+        gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          0,
+          minGlobalY,
+          WORLD_SIZE,
+          bandRows,
+          gl.RG,
+          gl.UNSIGNED_BYTE,
+          bandSlice,
+        );
+        uploadBytes += bandSlice.byteLength;
+      }
+
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      grid.dirtyCount = 0;
+      grid.dirtyReadCursor = 0;
     } else if (grid.dirtyCount > 0) {
       // Upload tight per-chunk dirty bounding boxes directly from gpuMirror via UNPACK_ROW_LENGTH (Hole A)
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2);
@@ -557,7 +610,8 @@ export class Renderer {
       if (remainCount > 0) {
         grid.dirtyList.set(this.dirtyScratchRemain.subarray(0, remainCount), 0);
         grid.dirtyCount = remainCount;
-        grid.dirtyReadCursor = (grid.dirtyReadCursor + chunksUploaded) % remainCount;
+        // Loop already iterated starting at `start`, so dirtyScratchRemain[0] is already rotated to next oldest
+        grid.dirtyReadCursor = 0;
       } else {
         grid.dirtyCount = 0;
         grid.dirtyReadCursor = 0;
@@ -577,11 +631,10 @@ export class Renderer {
       grid.overviewDirty = false;
     }
 
-    return {
-      chunksUploaded,
-      uploadBytes,
-      pendingChunks: grid.dirtyCount,
-    };
+    this.uploadStats.chunksUploaded = chunksUploaded;
+    this.uploadStats.uploadBytes = uploadBytes;
+    this.uploadStats.pendingChunks = grid.dirtyCount;
+    return this.uploadStats;
   }
 
   render(

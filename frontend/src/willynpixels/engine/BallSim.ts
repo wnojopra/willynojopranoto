@@ -1,18 +1,25 @@
 import {
   BALL_TYPES,
   BallType,
+  DamageRule,
   FIXED_DT,
   FLAG_POISONED,
   MAX_BALLS,
   MAX_PARTICLES,
   MAX_POISON_ACTIVE,
   PIXEL_PALETTE_RGB,
+  POISON_DEFAULT_GEN,
+  POISON_GEN_SHIFT,
   PixelType,
+  WORLD_PIXELS,
   WORLD_SIZE,
-  isMineableType,
+  canDamageType,
+  isPoisonableType,
   packRgba,
 } from './types';
 import { WorldGrid } from './WorldGrid';
+
+const MAX_BOUNCES_PER_TICK = 3;
 
 export interface StepEvents {
   hits: number;
@@ -61,6 +68,8 @@ export class BallSim {
   poisonCount = 0;
 
   private rngState = 0x9e3779b9;
+  private normX = 0;
+  private normY = 0;
   private readonly events: StepEvents = { hits: 0, breaks: 0, smashHits: 0 };
 
   private fastRand(): number {
@@ -166,16 +175,50 @@ export class BallSim {
     this.pColor[idx] = colorPacked;
   }
 
-  enqueuePoison(grid: WorldGrid, x: number, y: number): boolean {
-    if (this.poisonCount >= MAX_POISON_ACTIVE) return false;
+  enqueuePoison(grid: WorldGrid, x: number, y: number, gen: number = POISON_DEFAULT_GEN): boolean {
     if (x < 0 || x >= WORLD_SIZE || y < 0 || y >= WORLD_SIZE) return false;
     const idx = y * WORLD_SIZE + x;
+    if ((grid.pixelFlags[idx] & FLAG_POISONED) !== 0) {
+      // Refresh generation if stronger without adding a duplicate queue entry
+      grid.setPoisonFlag(idx, x, y, gen);
+      return false;
+    }
+    if (this.poisonCount >= MAX_POISON_ACTIVE) return false;
     // Strict deduplication via FLAG_POISONED at enqueue time (Hole F)
-    if (!grid.setPoisonFlag(idx, x, y)) return false;
+    if (!grid.setPoisonFlag(idx, x, y, gen)) return false;
     this.poisonQueue[this.poisonTail] = idx;
     this.poisonTail = (this.poisonTail + 1) & (MAX_POISON_ACTIVE - 1);
     this.poisonCount++;
     return true;
+  }
+
+  /**
+   * Reconstructs poisonQueue from grid.pixelFlags after loading a saved snapshot
+   * so active poisoned pixels resume ticking instead of freezing with FLAG_POISONED set.
+   */
+  rebuildPoisonFromGrid(grid: WorldGrid): number {
+    this.poisonHead = 0;
+    this.poisonTail = 0;
+    this.poisonCount = 0;
+    const pt = grid.pixelType;
+    const pf = grid.pixelFlags;
+    for (let idx = 0; idx < WORLD_PIXELS; idx++) {
+      const flags = pf[idx];
+      if ((flags & FLAG_POISONED) === 0) continue;
+      const x = idx % WORLD_SIZE;
+      const y = (idx / WORLD_SIZE) | 0;
+      if (!isPoisonableType(pt[idx]) || this.poisonCount >= MAX_POISON_ACTIVE) {
+        grid.clearPoisonFlag(idx, x, y);
+        continue;
+      }
+      if ((flags >>> POISON_GEN_SHIFT) === 0) {
+        pf[idx] = (flags & 0x0f) | (POISON_DEFAULT_GEN << POISON_GEN_SHIFT);
+      }
+      this.poisonQueue[this.poisonTail] = idx;
+      this.poisonTail = (this.poisonTail + 1) & (MAX_POISON_ACTIVE - 1);
+      this.poisonCount++;
+    }
+    return this.poisonCount;
   }
 
   private applySmashAoE(grid: WorldGrid, cx: number, cy: number, damage: number, zoom: number): number {
@@ -190,7 +233,7 @@ export class BallSim {
         const gx = cx + dx;
         if (gx < 0 || gx >= WORLD_SIZE) continue;
         const t = grid.pixelType[gy * WORLD_SIZE + gx];
-        if (isMineableType(t) && grid.damagePixel(gx, gy, damage)) {
+        if (canDamageType(t, DamageRule.NORMAL) && grid.damagePixel(gx, gy, damage, DamageRule.NORMAL)) {
           broken++;
           if ((broken & 3) === 0) {
             const rgb = PIXEL_PALETTE_RGB[t];
@@ -203,8 +246,8 @@ export class BallSim {
   }
 
   /**
-   * Estimate surface normal from 3x3 occupancy grid around hit pixel (hx, hy),
-   * ALWAYS falling back to exact DDA axis-entry normal when gradient is near zero (Hole E).
+   * Estimate surface normal from 3x3 occupancy grid around hit pixel (hx, hy) into this.normX/normY
+   * (zero heap allocations), ALWAYS falling back to exact DDA axis-entry normal when gradient is near zero.
    */
   private computeNormal(
     grid: WorldGrid,
@@ -212,7 +255,7 @@ export class BallSim {
     hy: number,
     fallbackNx: number,
     fallbackNy: number,
-  ): [number, number] {
+  ): void {
     let gx = 0;
     let gy = 0;
     const pt = grid.pixelType;
@@ -233,15 +276,22 @@ export class BallSim {
     }
     const len2 = gx * gx + gy * gy;
     if (len2 < 0.01) {
-      return [fallbackNx, fallbackNy];
+      this.normX = fallbackNx;
+      this.normY = fallbackNy;
+      return;
     }
     const invLen = 1 / Math.sqrt(len2);
     // Blend 70% local 3x3 normal + 30% exact DDA entry normal to prevent grazing tunneling
-    let nx = gx * invLen * 0.7 + fallbackNx * 0.3;
-    let ny = gy * invLen * 0.7 + fallbackNy * 0.3;
+    const nx = gx * invLen * 0.7 + fallbackNx * 0.3;
+    const ny = gy * invLen * 0.7 + fallbackNy * 0.3;
     const blen = Math.hypot(nx, ny);
-    if (blen < 1e-4) return [fallbackNx, fallbackNy];
-    return [nx / blen, ny / blen];
+    if (blen < 1e-4) {
+      this.normX = fallbackNx;
+      this.normY = fallbackNy;
+      return;
+    }
+    this.normX = nx / blen;
+    this.normY = ny / blen;
   }
 
   private stepPoison(grid: WorldGrid, zoom: number): number {
@@ -258,33 +308,47 @@ export class BallSim {
       this.poisonCount--;
 
       const t = pt[idx];
-      if (!isMineableType(t) || (pf[idx] & FLAG_POISONED) === 0) continue;
+      const curFlags = pf[idx];
+      if (!isPoisonableType(t) || (curFlags & FLAG_POISONED) === 0) continue;
 
       const x = idx % WORLD_SIZE;
       const y = (idx / WORLD_SIZE) | 0;
+      const gen = Math.max(1, curFlags >>> POISON_GEN_SHIFT);
 
       // Probabilistic tick so poison visually pulses/erodes organically
       if (this.fastRand() < 0.22) {
-        const broke = grid.damagePixel(x, y, 1);
+        const broke = grid.damagePixel(x, y, 1, DamageRule.NORMAL);
         if (broke) {
           broken++;
           if ((broken & 7) === 0) {
             this.spawnParticle(x + 0.5, y + 0.5, packRgba(74, 222, 128, 210), zoom);
           }
-          // Spread poison to 1–2 orthogonal neighbors upon breaking
-          if (this.fastRand() < 0.65) this.enqueuePoison(grid, x + 1, y);
-          if (this.fastRand() < 0.65) this.enqueuePoison(grid, x - 1, y);
-          if (this.fastRand() < 0.65) this.enqueuePoison(grid, x, y + 1);
-          if (this.fastRand() < 0.65) this.enqueuePoison(grid, x, y - 1);
+          // Bounded generation decay prevents infinite percolation across all 10M pixels
+          if (gen > 1) {
+            const nextGen = gen - 1;
+            if (this.fastRand() < 0.55) this.enqueuePoison(grid, x + 1, y, nextGen);
+            if (this.fastRand() < 0.55) this.enqueuePoison(grid, x - 1, y, nextGen);
+            if (this.fastRand() < 0.55) this.enqueuePoison(grid, x, y + 1, nextGen);
+            if (this.fastRand() < 0.55) this.enqueuePoison(grid, x, y - 1, nextGen);
+          }
           continue;
         }
+
+        // High-HP pixel survived a poison tick: consume 1 generation so early poison wears off
+        if (gen <= 1) {
+          grid.clearPoisonFlag(idx, x, y);
+          continue;
+        }
+        pf[idx] = (pf[idx] & 0x0f) | ((gen - 1) << POISON_GEN_SHIFT);
       }
 
-      // Still alive: re-enqueue at tail
+      // Still alive and poisoned: re-enqueue at tail
       if (this.poisonCount < MAX_POISON_ACTIVE) {
         this.poisonQueue[this.poisonTail] = idx;
         this.poisonTail = (this.poisonTail + 1) & (MAX_POISON_ACTIVE - 1);
         this.poisonCount++;
+      } else {
+        grid.clearPoisonFlag(idx, x, y);
       }
     }
 
@@ -316,10 +380,11 @@ export class BallSim {
       const dy = vy * dt;
       const dist = Math.hypot(dx, dy);
       const steps = Math.max(1, Math.ceil(dist * 1.15));
-      const sx = dx / steps;
-      const sy = dy / steps;
+      let sx = dx / steps;
+      let sy = dy / steps;
 
       let alive = true;
+      let bouncesThisTick = 0;
       for (let s = 0; s < steps; s++) {
         const prevIx = x | 0;
         const prevIy = y | 0;
@@ -362,23 +427,24 @@ export class BallSim {
             fNy = -vy / vLen;
           }
 
-          // Apply impact damage / ability
-          if (isMineableType(hitType)) {
+          // Apply impact damage / ability (Silver & Golden resist normal balls)
+          if (canDamageType(hitType, DamageRule.NORMAL)) {
             if (type === BallType.SMASH) {
               smashHits++;
               breaks += this.applySmashAoE(grid, ix, iy, dmg, zoom);
             } else {
-              if (grid.damagePixel(ix, iy, dmg)) {
+              if (grid.damagePixel(ix, iy, dmg, DamageRule.NORMAL)) {
                 breaks++;
                 const rgb = PIXEL_PALETTE_RGB[hitType];
                 this.spawnParticle(ix + 0.5, iy + 0.5, packRgba(rgb[0], rgb[1], rgb[2], 230), zoom);
               }
               if (type === BallType.POISON) {
-                this.enqueuePoison(grid, ix, iy);
-                this.enqueuePoison(grid, ix + 1, iy);
-                this.enqueuePoison(grid, ix - 1, iy);
-                this.enqueuePoison(grid, ix, iy + 1);
-                this.enqueuePoison(grid, ix, iy - 1);
+                const splashGen = Math.max(1, POISON_DEFAULT_GEN - 1);
+                this.enqueuePoison(grid, ix, iy, POISON_DEFAULT_GEN);
+                this.enqueuePoison(grid, ix + 1, iy, splashGen);
+                this.enqueuePoison(grid, ix - 1, iy, splashGen);
+                this.enqueuePoison(grid, ix, iy + 1, splashGen);
+                this.enqueuePoison(grid, ix, iy - 1, splashGen);
               }
             }
           }
@@ -394,14 +460,20 @@ export class BallSim {
               vx = 0;
             }
           } else {
-            const [normX, normY] = this.computeNormal(grid, ix, iy, fNx, fNy);
-            const dot = vx * normX + vy * normY;
-            if (dot < 0) {
-              vx -= 2 * dot * normX;
-              vy -= 2 * dot * normY;
+            this.computeNormal(grid, ix, iy, fNx, fNy);
+            const dot = vx * this.normX + vy * this.normY;
+            if (dot < -0.02) {
+              vx -= 2 * dot * this.normX;
+              vy -= 2 * dot * this.normY;
             } else {
-              vx = -vx;
-              vy = -vy;
+              const fDot = vx * fNx + vy * fNy;
+              if (fDot < 0) {
+                vx -= 2 * fDot * fNx;
+                vy -= 2 * fDot * fNy;
+              } else {
+                vx = -vx;
+                vy = -vy;
+              }
             }
             // Subtle angular micro-jitter (1 deg) to prevent infinite trapped ping-pong
             const jitter = (this.fastRand() - 0.5) * 0.035;
@@ -420,8 +492,15 @@ export class BallSim {
             break;
           }
           this.bBounces[i] = left;
-          // Stop advancing this sub-step so ball doesn't re-enter wall
-          break;
+
+          // Continue remaining sub-steps along reflected direction up to MAX_BOUNCES_PER_TICK
+          // so fast upgraded balls maintain speed inside narrow shafts
+          bouncesThisTick++;
+          if (bouncesThisTick >= MAX_BOUNCES_PER_TICK) {
+            break;
+          }
+          sx = (vx * dt) / steps;
+          sy = (vy * dt) / steps;
         } else {
           x = nx;
           y = ny;
