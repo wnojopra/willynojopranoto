@@ -1,5 +1,6 @@
 import {
   CHUNKS_PER_SIDE,
+  DamageRule,
   FLAG_DAMAGED,
   FLAG_EXPOSED,
   FLAG_POISONED,
@@ -14,13 +15,22 @@ import {
   PLAY_MAX,
   PLAY_MIN,
   PLAY_SPAN,
+  POISON_DEFAULT_GEN,
+  POISON_GEN_MASK,
+  POISON_GEN_SHIFT,
+  POISON_MAX_GEN,
   PixelType,
   SPAWN_CAVERN_PIXELS,
   WORLD_PIXELS,
   WORLD_SIZE,
+  canDamageType,
   isMineableType,
+  isPoisonableType,
   packRgba,
 } from './types';
+
+const CARDINAL_DX = [1, -1, 0, 0] as const;
+const CARDINAL_DY = [0, 0, 1, -1] as const;
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -232,15 +242,9 @@ export class WorldGrid {
 
   private checkExposeNeighbors(x: number, y: number): void {
     // When (x, y) becomes empty, mark orthogonal special pixels as exposed so glints light up
-    const dirs = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ];
     for (let i = 0; i < 4; i++) {
-      const nx = x + dirs[i][0];
-      const ny = y + dirs[i][1];
+      const nx = x + CARDINAL_DX[i];
+      const ny = y + CARDINAL_DY[i];
       if (nx < 0 || nx >= WORLD_SIZE || ny < 0 || ny >= WORLD_SIZE) continue;
       const nIdx = ny * WORLD_SIZE + nx;
       const nt = this.pixelType[nIdx];
@@ -255,12 +259,13 @@ export class WorldGrid {
 
   /**
    * Apply damage to a single pixel. Returns true if the pixel broke.
+   * Silver & Golden pixels resist normal balls/poison until targeted by their matching Seeker rule.
    */
-  damagePixel(x: number, y: number, amount: number): boolean {
+  damagePixel(x: number, y: number, amount: number, rule: DamageRule = DamageRule.NORMAL): boolean {
     if (x < 0 || x >= WORLD_SIZE || y < 0 || y >= WORLD_SIZE) return false;
     const idx = y * WORLD_SIZE + x;
     const t = this.pixelType[idx];
-    if (!isMineableType(t)) return false;
+    if (!canDamageType(t, rule)) return false;
 
     const hp = this.pixelHp[idx];
     if (hp > amount) {
@@ -291,14 +296,33 @@ export class WorldGrid {
     return true;
   }
 
-  setPoisonFlag(idx: number, x: number, y: number): boolean {
+  setPoisonFlag(idx: number, x: number, y: number, gen: number = POISON_DEFAULT_GEN): boolean {
     const t = this.pixelType[idx];
-    if (!isMineableType(t)) return false;
-    if ((this.pixelFlags[idx] & FLAG_POISONED) !== 0) return false;
-    this.pixelFlags[idx] |= FLAG_POISONED;
-    this.gpuMirror[(idx << 1) + 1] = this.packGByte(t, this.pixelHp[idx], this.pixelFlags[idx]);
+    if (!isPoisonableType(t)) return false;
+    const clampedGen = Math.max(1, Math.min(POISON_MAX_GEN, gen | 0));
+    const curFlags = this.pixelFlags[idx];
+    if ((curFlags & FLAG_POISONED) !== 0) {
+      const curGen = curFlags >>> POISON_GEN_SHIFT;
+      if (clampedGen > curGen) {
+        this.pixelFlags[idx] = (curFlags & 0x0f) | (clampedGen << POISON_GEN_SHIFT);
+      }
+      return false;
+    }
+    const nextFlags = (curFlags & 0x0f) | FLAG_POISONED | (clampedGen << POISON_GEN_SHIFT);
+    this.pixelFlags[idx] = nextFlags;
+    this.gpuMirror[(idx << 1) + 1] = this.packGByte(t, this.pixelHp[idx], nextFlags);
     this.markDirtyPixel(x, y);
     return true;
+  }
+
+  clearPoisonFlag(idx: number, x: number, y: number): void {
+    const curFlags = this.pixelFlags[idx];
+    if ((curFlags & (FLAG_POISONED | POISON_GEN_MASK)) === 0) return;
+    const nextFlags = curFlags & ~(FLAG_POISONED | POISON_GEN_MASK);
+    this.pixelFlags[idx] = nextFlags;
+    const t = this.pixelType[idx];
+    this.gpuMirror[(idx << 1) + 1] = this.packGByte(t, this.pixelHp[idx], nextFlags);
+    this.markDirtyPixel(x, y);
   }
 
   /**

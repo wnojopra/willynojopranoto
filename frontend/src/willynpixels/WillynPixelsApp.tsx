@@ -44,6 +44,13 @@ export function WillynPixelsApp() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [busyBench, setBusyBench] = useState(false);
+  const [resetArmed, setResetArmed] = useState(false);
+
+  useEffect(() => {
+    if (!resetArmed) return undefined;
+    const t = window.setTimeout(() => setResetArmed(false), 3500);
+    return () => window.clearTimeout(t);
+  }, [resetArmed]);
 
   useEffect(() => {
     document.title = 'willyn-pixels (WIP) — Willy Nojopranoto';
@@ -79,6 +86,15 @@ export function WillynPixelsApp() {
     } finally {
       setBusyBench(false);
     }
+  };
+
+  const handleReset = () => {
+    if (!resetArmed) {
+      setResetArmed(true);
+      return;
+    }
+    setResetArmed(false);
+    engineRef.current?.resetWorld();
   };
 
   return (
@@ -353,16 +369,16 @@ export function WillynPixelsApp() {
           </button>
           <button
             type="button"
-            className="wp-tool-btn wp-tool-btn--reset"
-            onClick={() => engineRef.current?.resetWorld()}
-            title="Regenerate fresh 10,000,000-pixel world"
+            className={`wp-tool-btn wp-tool-btn--reset ${resetArmed ? 'wp-btn--danger' : ''}`}
+            onClick={handleReset}
+            title="Regenerate fresh 10,000,000-pixel world (click twice to confirm)"
           >
-            Reset
+            {resetArmed ? 'Confirm Reset?' : 'Reset'}
           </button>
         </div>
 
         <div className="wp-hint">
-          Left-click / drag to aim &amp; stream · Scroll to zoom · Right-drag or WASD to pan
+          Left-click / drag to aim &amp; stream · Scroll to zoom · Right-drag, Space-drag, or WASD to pan
         </div>
       </footer>
     </div>

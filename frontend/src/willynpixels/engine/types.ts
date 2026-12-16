@@ -45,6 +45,18 @@ export const FLAG_POISONED = 1 << 0;
 export const FLAG_EXPOSED = 1 << 1;
 export const FLAG_DAMAGED = 1 << 2;
 
+// Upper 4 bits of CPU pixelFlags store remaining poison generation/TTL (1..15) so poison erodes bounded pockets
+export const POISON_GEN_SHIFT = 4;
+export const POISON_GEN_MASK = 0xf0;
+export const POISON_MAX_GEN = 15;
+export const POISON_DEFAULT_GEN = 6;
+
+export const enum DamageRule {
+  NORMAL = 0,
+  SILVER_SEEKER = 1,
+  GOLDEN_SEEKER = 2,
+}
+
 export const enum BallType {
   BASIC = 0,
   SMASH = 1,
@@ -157,6 +169,17 @@ export function packRgba(r: number, g: number, b: number, a: number): number {
 
 export function isMineableType(t: number): boolean {
   return t >= PixelType.STRATUM_0 && t <= PixelType.GOLDEN;
+}
+
+export function canDamageType(t: number, rule: DamageRule = DamageRule.NORMAL): boolean {
+  if (t >= PixelType.STRATUM_0 && t <= PixelType.PURPLE_UPGRADE) return true;
+  if (t === PixelType.SILVER) return rule === DamageRule.SILVER_SEEKER;
+  if (t === PixelType.GOLDEN) return rule === DamageRule.GOLDEN_SEEKER;
+  return false;
+}
+
+export function isPoisonableType(t: number): boolean {
+  return t >= PixelType.STRATUM_0 && t <= PixelType.PURPLE_UPGRADE;
 }
 
 export interface SaveBenchmarkResult {

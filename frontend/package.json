@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "test": "rolldown tests/willynpixels.test.ts --format esm | node --input-type=module",
     "preview": "vite preview"
   },
   "dependencies": {
